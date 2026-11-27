@@ -1,6 +1,5 @@
-// ===== Settings: change these =====
-const WHATSAPP_NUMBER = "919999999999";   // country code + number, no + or spaces
-const ENQUIRY_EMAIL = "your-email@example.com";
+// ===== THE EVARA Google Sheets Settings =====
+const GOOGLE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwiCb8XM8nyhT7EGm3yHaRh_v4k6z0dGQXrblGv2e0TMrCZGmjuVaM8VjvytqZ0SHhCSw/exec";
 
 // Mobile navigation
 const menuToggle = document.getElementById("menuToggle");
@@ -57,13 +56,17 @@ planTabs.forEach(tab => {
 // Current year in footer
 document.getElementById("year").textContent = new Date().getFullYear();
 
-// Enquiry form: send by WhatsApp or email
+// ===== Enquiry Form: Google Sheets Integration =====
+
 const enquiryForm = document.getElementById("enquiryForm");
 const formMessage = document.getElementById("formMessage");
 const interest = document.getElementById("interest");
 const dateRow = document.getElementById("dateRow");
 
-const syncDateRow = () => { dateRow.hidden = interest.value !== "Site visit"; };
+const syncDateRow = () => {
+  dateRow.hidden = interest.value !== "Site visit";
+};
+
 interest.addEventListener("change", syncDateRow);
 syncDateRow();
 
@@ -72,32 +75,87 @@ document.querySelectorAll("[data-interest]").forEach(btn => {
   btn.addEventListener("click", () => {
     interest.value = btn.dataset.interest;
     syncDateRow();
-    setTimeout(() => document.getElementById("name").focus({ preventScroll: true }), 700);
+
+    setTimeout(() => {
+      document.getElementById("name").focus({
+        preventScroll: true
+      });
+    }, 700);
   });
 });
 
-enquiryForm.addEventListener("submit", event => {
+// Submit enquiry to Google Sheets
+enquiryForm.addEventListener("submit", async event => {
   event.preventDefault();
+
+  const submitButton = event.submitter;
+
   const name = document.getElementById("name").value.trim();
   const phone = document.getElementById("phone").value.trim();
   const message = document.getElementById("message").value.trim();
   const date = document.getElementById("visitDate").value;
 
   if (!name || !phone) {
-    formMessage.textContent = "Please enter your name and phone number.";
+    formMessage.textContent =
+      "Please enter your name and phone number.";
     return;
   }
 
-  let text = `Hello The Evara team,\nName: ${name}\nPhone: ${phone}\nInterested in: ${interest.value}`;
-  if (interest.value === "Site visit" && date) text += `\nPreferred visit date: ${date}`;
-  if (message) text += `\nMessage: ${message}`;
+  if (!/^[0-9+\-\s()]{10,18}$/.test(phone)) {
+    formMessage.textContent =
+      "Please enter a valid phone number.";
+    return;
+  }
 
-  if (event.submitter && event.submitter.value === "email") {
-    formMessage.textContent = "Opening your email app. Please send the prepared email.";
-    window.location.href = `mailto:${ENQUIRY_EMAIL}?subject=${encodeURIComponent("The Evara - " + interest.value)}&body=${encodeURIComponent(text)}`;
-  } else {
-    formMessage.textContent = "Opening WhatsApp. Please press send.";
-    window.open(`https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(text)}`, "_blank", "noopener");
+  const details = [];
+
+  details.push("Interested in: " + interest.value);
+
+  if (interest.value === "Site visit" && date) {
+    details.push("Preferred visit date: " + date);
+  }
+
+  if (message) {
+    details.push("Message: " + message);
+  }
+
+  const formData = new URLSearchParams();
+
+  formData.append("name", name);
+  formData.append("phone", phone);
+  formData.append("message", details.join("\n"));
+
+  if (submitButton) {
+    submitButton.disabled = true;
+    submitButton.textContent = "Submitting...";
+  }
+
+  formMessage.textContent = "Submitting your enquiry...";
+
+  try {
+    await fetch(GOOGLE_SCRIPT_URL, {
+      method: "POST",
+      mode: "no-cors",
+      body: formData
+    });
+
+    formMessage.textContent =
+      "Thank you! Your enquiry has been submitted successfully. Our team will contact you soon.";
+
+    enquiryForm.reset();
+    syncDateRow();
+
+  } catch (error) {
+    console.error("Enquiry submission error:", error);
+
+    formMessage.textContent =
+      "Unable to submit your enquiry. Please try again later.";
+
+  } finally {
+    if (submitButton) {
+      submitButton.disabled = false;
+      submitButton.textContent = "Submit Enquiry";
+    }
   }
 });
 
